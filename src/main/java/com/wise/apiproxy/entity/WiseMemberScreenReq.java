@@ -43,8 +43,7 @@ public class WiseMemberScreenReq {
     private String authstat;
 
     @Column(name = "AUTH_STAT", length = 50)
-    private String auth_stat;
-
+    private String authStatFlag;
     @Column(name = "NOTIFICATIONSTAT") // <-- DB column: notificationstat
     private String notificationStat;
 

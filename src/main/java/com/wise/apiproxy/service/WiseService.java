@@ -1,6 +1,8 @@
 package com.wise.apiproxy.service;
 
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wise.apiproxy.dao.MemberCustomerAccountInfoDao;
 import com.wise.apiproxy.dao.WiseMemberScreenReqDao;
 import com.wise.apiproxy.dao.WisememberpaymentnotificationDao;
@@ -32,6 +34,8 @@ public class WiseService {
 
     @Autowired
     private WiseEndpointCall wiseEndpointCall;
+    @Autowired
+    private ObjectMapper mapper;
 
 
     @Autowired
@@ -67,7 +71,8 @@ private WiseMemberScreenReqDao wiseMemberScreenReqDao;
 
     }
     @Scheduled(fixedDelay = 60000, initialDelay = 3000)
-    public void NotifyAndSave() throws InterruptedException {
+    public void NotifyAndSave() throws InterruptedException, JsonProcessingException {
+        logger.info("Schedule is running===");
 
         List<WiseMemberScreenReq> pendingList =
                 wiseMemberScreenReqDao.findByNotificationstat("A", "P");
@@ -86,9 +91,10 @@ private WiseMemberScreenReqDao wiseMemberScreenReqDao;
             notify.setBankTransactionID(req.getTrnRefNo());
             notify.setMemberAccountNumber(req.getMemberId());
             logger.info("req.getAuthstat()==="+req.getAuthstat());
+            logger.info("req.getEvent()==="+req.getEvent());
 
             // Map account type
-            switch (req.getAuthstat()) {
+            switch (req.getEvent()) {
                 case "Saving" -> {
                     notify.setSaving(req.getTxnAmount().longValue());
                     notify.setLoan(0);
@@ -112,6 +118,7 @@ private WiseMemberScreenReqDao wiseMemberScreenReqDao;
             // Retry logic (3 attempts)
             boolean success = false;
             int retry = 0;
+            Wisenotificationrequestresponse resp = null;
 
             while (retry < 3 && !success) {
                 logger.info("notify.getAccountNumber()=="+notify.getAccountNumber());
@@ -124,10 +131,12 @@ private WiseMemberScreenReqDao wiseMemberScreenReqDao;
                 logger.info("String.valueOf(notify.getShare())=="+String.valueOf(notify.getShare()));
                 logger.info("String.valueOf(notify.getBankTransactionDate())=="+String.valueOf(notify.getBankTransactionDate()));
 
-                Wisenotificationrequestresponse resp =
+                 resp =
                         wiseEndpointCall.EndpointNotifyBankPaymentCall(notify);
-                logger.info("resp.getSaccoTransactionID()=="+resp.getSaccoTransactionID());
-                logger.info("resp.getReceived()=="+resp.getReceived());
+                logger.info("resp=="+resp);
+
+//                logger.info("resp.getSaccoTransactionID()=="+resp.getSaccoTransactionID());
+//                logger.info("resp.getReceived()=="+resp.getReceived());
                 if (resp != null && resp.getSaccoTransactionID() != null) {
                     success = true;
                 } else {
@@ -139,6 +148,8 @@ private WiseMemberScreenReqDao wiseMemberScreenReqDao;
             // Update database
             if (success) {
                 // SUCCESS = mark as Notified
+                String json = mapper.writeValueAsString(resp);
+                req.setFtResponse(json);
                 req.setNotificationStat("Y");
             } else {
                 // FAILURE = keep P (for retry next run)

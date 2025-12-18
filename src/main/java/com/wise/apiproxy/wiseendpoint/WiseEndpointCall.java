@@ -83,9 +83,14 @@ public class WiseEndpointCall {
         logger.info("Calling Wise endpoint for notification: {}", url);
         try {
             HttpEntity<Wisenotificationrequest> httpEntity = new HttpEntity<Wisenotificationrequest>(wisenotificationrequest, headers);
-            ResponseEntity<Wisenotificationrequestresponse> wisenotificationrequestresponse = template.exchange(url, HttpMethod.POST, httpEntity, Wisenotificationrequestresponse.class);
+            ResponseEntity<String> wisenotificationrequestresponse = template.exchange(url, HttpMethod.POST, httpEntity, String.class);
+            if(wisenotificationrequestresponse.getStatusCode().is2xxSuccessful()){
+                return mapper.readValue(wisenotificationrequestresponse.getBody(),Wisenotificationrequestresponse.class);
+            }
+            logger.error("Wise non-success response: {}", wisenotificationrequestresponse.getBody());
+            return null;
 
-            return wisenotificationrequestresponse.getBody();
+
         }
         catch (HttpStatusCodeException ex) {
             logger.error("Wise API error: {} - {}", ex.getRawStatusCode(), ex.getResponseBodyAsString());
